@@ -1,0 +1,6 @@
+# Runtime state and local artifacts
+data/state.json
+node_modules/
+.env
+.DS_Store
+Thumbs.db

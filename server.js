@@ -1,0 +1,27 @@
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const PORT = process.env.PORT || 4173;
+const DATA = path.join(__dirname, 'data', 'state.json');
+const catalog = [
+ {id:'cat-purr',species:'Кошка',signal:'Мурлыканье',context:'Кошка расслаблена, тело мягкое, глаза полузакрыты',meaning:'Часто связано с комфортом и социальным контактом. Сам звук не доказывает, что животному хорошо: кошки также мурлычут при стрессе или боли.',confidence:.72,source:'Merck Veterinary Manual — Behavior Problems of Cats',url:'https://www.merckvetmanual.com/cat-owners/behavior-of-cats/behavior-problems-of-cats'},
+ {id:'cat-tail',species:'Кошка',signal:'Хвост поднят вертикально',context:'Спокойная встреча с человеком или знакомой кошкой',meaning:'Вертикальный хвост обычно выступает дружелюбным приветственным сигналом. Оценивайте вместе с ушами, позой и обстановкой.',confidence:.77,source:'International Cat Care — Understanding your cat’s behaviour',url:'https://icatcare.org/advice/understanding-your-cats-behaviour/'},
+ {id:'dog-yawn',species:'Собака',signal:'Зевание',context:'Незнакомая обстановка, напряжённая поза или отведение взгляда',meaning:'Зевание может быть сигналом напряжения или способом снизить социальное давление; оно также бывает обычной сонливостью. Контекст меняет трактовку.',confidence:.63,source:'RSPCA — Understanding dog body language',url:'https://www.rspca.org.uk/adviceandwelfare/pets/dogs/behaviour/understanding'},
+ {id:'dog-play',species:'Собака',signal:'Игровой поклон',context:'Передние лапы опущены, задняя часть тела приподнята, движения свободные',meaning:'Часто приглашение к игре. Смотрите, отвечает ли партнёр и остаются ли движения расслабленными.',confidence:.83,source:'ASPCA — Canine Body Language',url:'https://www.aspca.org/pet-care/dog-care/common-dog-behavior-issues'},
+ {id:'bird-fluff',species:'Попугай',signal:'Взъерошенные перья',context:'Кратковременно при отдыхе, затем птица активна и ест',meaning:'Может сопровождать отдых или уход за перьями. Длительно взъерошенный вид вместе с вялостью или отказом от еды — возможный признак болезни.',confidence:.58,source:'VCA Animal Hospitals — Recognizing Signs of Illness in Pet Birds',url:'https://vcahospitals.com/know-your-pet/recognizing-signs-of-illness-in-pet-birds'},
+ {id:'rabbit-thump',species:'Кролик',signal:'Стук задней лапой',context:'Внезапный звук или изменение обстановки',meaning:'Может быть сигналом тревоги или испуга. Проверьте, что именно изменилось, и дайте кролику безопасное укрытие.',confidence:.75,source:'RSPCA — Understanding your rabbit',url:'https://www.rspca.org.uk/adviceandwelfare/pets/rabbits/behaviour'},
+ {id:'dog-pant',species:'Собака',signal:'Частое дыхание с открытым ртом',context:'Жара, нагрузка или возбуждение',meaning:'Одышка помогает охлаждаться и может сопровождать возбуждение. Если дыхание тяжёлое в покое, есть слабость или перегрев — обратитесь к ветеринару.',confidence:.62,source:'Merck Veterinary Manual — Heatstroke in Dogs',url:'https://www.merckvetmanual.com/dog-owners/emergencies-of-dogs/heatstroke-in-dogs'},
+ {id:'cat-ears',species:'Кошка',signal:'Уши прижаты назад',context:'Напряжённое тело, расширенные зрачки или шипение',meaning:'В сочетании с напряжённой позой часто указывает на страх или защитную реакцию. Не приближайтесь и обеспечьте путь отступления.',confidence:.79,source:'International Cat Care — Understanding your cat’s behaviour',url:'https://icatcare.org/advice/understanding-your-cats-behaviour/'}
+];
+function defaultState(){return {version:1,weights:{},feedback:[],updatedAt:null}}
+function readState(){try{return JSON.parse(fs.readFileSync(DATA,'utf8'))}catch{return defaultState()}}
+function saveState(s){fs.mkdirSync(path.dirname(DATA),{recursive:true});fs.writeFileSync(DATA,JSON.stringify(s,null,2))}
+function json(res,obj,status=200){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Access-Control-Allow-Origin':'*'});res.end(JSON.stringify(obj))}
+function body(req){return new Promise((resolve,reject)=>{let d='';req.on('data',c=>d+=c);req.on('end',()=>{try{resolve(JSON.parse(d||'{}'))}catch(e){reject(e)}})})}
+const server=http.createServer(async(req,res)=>{const u=new URL(req.url,'http://localhost');
+ if(req.method==='GET'&&u.pathname==='/api/catalog')return json(res,{items:catalog,state:readState()});
+ if(req.method==='POST'&&u.pathname==='/api/feedback'){try{const b=await body(req), item=catalog.find(x=>x.id===b.id);if(!item||!['helpful','not-helpful'].includes(b.vote))return json(res,{error:'Invalid feedback'},400);const s=readState();const delta=b.vote==='helpful'?.08:-.08;s.weights[item.id]=Math.max(-.4,Math.min(.4,(s.weights[item.id]||0)+delta));s.feedback.unshift({id:item.id,vote:b.vote,at:new Date().toISOString()});s.feedback=s.feedback.slice(0,100);s.updatedAt=new Date().toISOString();saveState(s);return json(res,{state:s})}catch{return json(res,{error:'Invalid request'},400)}}
+ if(req.method==='POST'&&u.pathname==='/api/reset'){saveState(defaultState());return json(res,{state:readState()})}
+ const file=u.pathname==='/'?'index.html':path.basename(u.pathname);const p=path.join(__dirname,'public',file);if(!fs.existsSync(p))return json(res,{error:'Not found'},404);res.writeHead(200,{'Content-Type':file.endsWith('.css')?'text/css; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8'});fs.createReadStream(p).pipe(res);
+});
+server.listen(PORT,()=>console.log(`Animal Signal Translator running at http://localhost:${PORT}`));

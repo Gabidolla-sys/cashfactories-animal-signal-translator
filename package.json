@@ -1,0 +1,1 @@
+{"name":"animal-signal-translator","version":"1.0.0","private":true,"description":"Evidence-aware animal signal interpretation prototype","scripts":{"start":"node server.js"}}
